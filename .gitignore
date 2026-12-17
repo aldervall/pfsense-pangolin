@@ -9,3 +9,5 @@
 .omo/
 *.bak
 *.log
+__pycache__/
+*.py[cod]

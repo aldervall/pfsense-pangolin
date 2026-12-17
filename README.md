@@ -21,17 +21,19 @@ Pangolin runs on 10.10.1.3 (`pangolin.aldervall.se`, Integration API at `https:/
 4. Run `./setup.sh` again until everything says `ok`. This also generates the git-ignored Antigravity MCP configs under `.agents/plugins/*/mcp_config.json` (`pfsense`, `pangolin`, and `trail-hub`).
 5. Start your agent in this folder:
    - **Claude Code**: `./start.sh` (loads `.env` so `.mcp.json` can expand `${VARS}`).
-   - **Antigravity**: `agy` (discovers `.agents/plugins/{pfsense,pangolin,trail-hub}` and `.agents/skills/pangolin/`).
+   - **Antigravity**: `agy` (discovers `.agents/plugins/{pfsense,pangolin,trail-hub}` and `.agents/skills/{pangolin,site-to-site,pfsense-ops}/`).
 
 The computer needs to reach 10.10.0.x: be on a site LAN, or use Tailscale/Headscale.
 
 ## Tools & Skills
 
-- `pangolin/mcp_server.py`: zero-dependency Python 3 stdio MCP server for the Pangolin Integration API (`pangolin` in `.mcp.json`, `pangolin_api` in Antigravity).
+- `docs/topology.md`: live WireGuard mesh, split-horizon DNS, Tailscale, and Pangolin org/site reference.
+- `bin/net-audit [--json]`: read-only cross-site auditor for pfSense gateways, WireGuard MTU/keepalives/endpoints, DNS parity, NAT symmetry, and Pangolin health.
+- `pangolin/mcp_server.py`: zero-dependency Python 3 stdio MCP server for the Pangolin Integration API (`pangolin` in `.mcp.json`, `pangolin_api` in Antigravity), including `audit_org`.
 - `bin/pangolin METHOD /path [json]`: small Pangolin Integration API client (`bin/pangolin GET /orgs`).
 - `pangolin/traefik-config.sh`: safe Traefik `dynamic_config.yml` editor (`enable-api`, `remove-stepca`, `--dry-run`).
 - `.mcp.json`: Claude Code MCP servers, with secrets only as `${VARS}` from `.env`.
-- `.claude/skills/pangolin/` & `.agents/skills/pangolin/`: Pangolin API operational skill for Claude Code and Antigravity.
+- `.claude/skills/` & `.agents/skills/`: `pangolin`, `site-to-site`, and `pfsense-ops` operational skills for Claude Code and Antigravity.
 - `CLAUDE.md` & `AGENTS.md`: workspace instructions auto-loaded by Claude Code and Antigravity.
 - `.env` and `.agents/plugins/*/mcp_config.json`: local/secret files, git-ignored on every machine.
 

@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+"""Read-only network & Pangolin proxy auditor for RNG, LFG, BRO, and Pangolin.
+
+Reads configuration from .env (via pangolin/mcp_server.py), never prints secrets,
+and checks pfSense gateways, WireGuard MTU/keepalives/endpoints, split-horizon DNS,
+outbound NAT symmetry, and Pangolin org/site/resource health.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import socket
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "pangolin"))
+import mcp_server as pg  # noqa: E402
+
+SITE_META = {
+    "rng": {
+        "name": "Ringatan",
+        "wan_ip": "212.85.82.86",
+        "lan": "10.10.0.0/24",
+        "pfs_ip": "10.10.0.1",
+        "wg_ifs": {"tun_wg0": "opt1", "tun_wg1": "opt2"},
+        "expected_nonat": [("opt1", "10.10.1.0/24"), ("opt2", "10.10.2.0/24")],
+        "url_env": "PFSENSE_MCP_RNG_URL",
+        "key_env": "PFSENSE_MCP_RNG_KEY",
+        "default_url": "http://10.10.0.21:3101/mcp",
+    },
+    "lfg": {
+        "name": "Leafgrove",
+        "wan_ip": "213.64.127.33",
+        "lan": "10.10.1.0/24",
+        "pfs_ip": "10.10.1.1",
+        "wg_ifs": {"tun_wg0": "opt7", "tun_wg1": "opt8"},
+        "expected_nonat": [("opt7", "10.10.0.0/24"), ("opt8", "10.10.2.0/24")],
+        "url_env": "PFSENSE_MCP_LFG_URL",
+        "key_env": "PFSENSE_MCP_LFG_KEY",
+        "default_url": "http://10.10.0.21:3102/mcp",
+    },
+    "bro": {
+        "name": "BRON",
+        "wan_ip": "83.252.44.17",
+        "lan": "10.10.2.0/24",
+        "pfs_ip": "10.10.2.1",
+        "wg_ifs": {"tun_wg0": "opt4", "tun_wg1": "opt5"},
+        "expected_nonat": [("opt4", "10.10.0.0/24"), ("opt5", "10.10.1.0/24")],
+        "url_env": "PFSENSE_MCP_BRO_URL",
+        "key_env": "PFSENSE_MCP_BRO_KEY",
+        "default_url": "http://10.10.0.21:3103/mcp",
+    },
+}
+
+EXPECTED_PUBLIC_DNS = {
+    "rng.aldervall.se": "212.85.82.86",
+    "pfs.rng.aldervall.se": "212.85.82.86",
+    "lfg.aldervall.se": "213.64.127.33",
+    "pfsense.lfg.aldervall.se": "213.64.127.33",
+    "bron.aldervall.se": "83.252.44.17",
+}
+
+
+class PfSenseMCPClient:
+    """Minimal Streamable HTTP MCP client for a pfSense MCP container."""
+
+    def __init__(self, url: str, key: str) -> None:
+        self.url = url
+        self.key = key
+        self.session_id: str | None = None
+        self._id = 0
+
+    def _post(self, payload: dict[str, Any], expect_reply: bool = True) -> dict[str, Any] | None:
+        headers = {
+            "Authorization": f"Bearer {self.key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        if self.session_id:
+            headers["Mcp-Session-Id"] = self.session_id
+        req = urllib.request.Request(
+            self.url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            sid = resp.headers.get("Mcp-Session-Id") or resp.headers.get("mcp-session-id")
+            if sid:
+                self.session_id = sid
+            if not expect_reply:
+                return None
+            raw = resp.read().decode("utf-8", errors="replace").strip()
+            ctype = resp.headers.get("Content-Type", "")
+            if "text/event-stream" in ctype or raw.startswith("event:") or raw.startswith("data:"):
+                for line in raw.splitlines():
+                    if line.startswith("data:"):
+                        chunk = line[5:].strip()
+                        if chunk:
+                            return json.loads(chunk)
+                raise RuntimeError("Empty SSE response from pfSense MCP")
+            return json.loads(raw)
+
+    def connect(self) -> None:
+        self._id += 1
+        self._post(
+            {
+                "jsonrpc": "2.0",
+                "id": self._id,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "net-audit", "version": "1.0"},
+                },
+            }
+        )
+        self._post({"jsonrpc": "2.0", "method": "notifications/initialized"}, expect_reply=False)
+
+    def call(self, tool_name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+        if self.session_id is None and self._id == 0:
+            self.connect()
+        self._id += 1
+        res = self._post(
+            {
+                "jsonrpc": "2.0",
+                "id": self._id,
+                "method": "tools/call",
+                "params": {"name": tool_name, "arguments": arguments or {}},
+            }
+        )
+        assert res is not None
+        if "error" in res:
+            raise RuntimeError(f"MCP error calling {tool_name}: {res['error']}")
+        result = res.get("result", {})
+        if result.get("isError"):
+            raise RuntimeError(f"Tool {tool_name} failed: {result}")
+        content = result.get("content", [])
+        text = content[0].get("text", "{}") if content else "{}"
+        return json.loads(text)
+
+
+def _resolve_public_a(host: str) -> str | None:
+    dig = shutil.which("dig")
+    if dig:
+        try:
+            out = subprocess.check_output(
+                [dig, "+short", "+time=3", "+tries=1", "@1.1.1.1", host, "A"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+            lines = [ln.strip() for ln in out.splitlines() if ln.strip() and not ln.strip().endswith(".")]
+            if lines:
+                return lines[0]
+        except Exception:
+            pass
+    try:
+        return socket.gethostbyname(host)
+    except Exception:
+        return None
+
+
+def _add_finding(
+    findings: list[dict[str, str]], level: str, scope: str, message: str
+) -> None:
+    findings.append({"level": level, "scope": scope, "message": message})
+
+
+def audit_pfsense(dotenv: dict[str, str], findings: list[dict[str, str]]) -> dict[str, Any]:
+    sites_report: dict[str, Any] = {}
+    override_matrix: dict[str, dict[str, str]] = {}
+
+    for code, meta in SITE_META.items():
+        url = (dotenv.get(meta["url_env"]) or meta["default_url"]).strip()
+        key = (dotenv.get(meta["key_env"]) or "").strip()
+        if not key:
+            _add_finding(findings, "CRIT", f"pfsense:{code}", f"Missing {meta['key_env']} in .env")
+            continue
+
+        client = PfSenseMCPClient(url, key)
+        try:
+            gws = client.call("get_gateway_status").get("gateway_status", [])
+            tunnels = client.call("search_wireguard_tunnels", {"page_size": 50}).get("tunnels", [])
+            peers = client.call("search_wireguard_peers", {"page_size": 50}).get("peers", [])
+            ifaces = client.call("search_interface_configs", {"page_size": 50}).get("interfaces", [])
+            dns = client.call("search_dns_host_overrides", {"page_size": 50}).get("host_overrides", [])
+            nats = client.call("search_nat_outbound_mappings", {"page_size": 50}).get("outbound_mappings", [])
+        except Exception as exc:
+            _add_finding(findings, "CRIT", f"pfsense:{code}", f"MCP query failed: {exc}")
+            continue
+
+        iface_by_id = {i["id"]: i for i in ifaces}
+        tun_by_name = {t["name"]: t for t in tunnels}
+
+        # Gateways
+        for gw in gws:
+            st = gw.get("status")
+            loss = gw.get("loss") or 0
+            if st != "online":
+                _add_finding(findings, "CRIT", f"pfsense:{code}", f"Gateway {gw['name']} status={st} loss={loss}%")
+            elif loss and loss > 0:
+                _add_finding(findings, "WARN", f"pfsense:{code}", f"Gateway {gw['name']} has {loss}% packet loss")
+
+        # WireGuard MTU parity
+        for tun_name, if_id in meta["wg_ifs"].items():
+            t_mtu = tun_by_name.get(tun_name, {}).get("mtu")
+            i_mtu = iface_by_id.get(if_id, {}).get("mtu")
+            if t_mtu != i_mtu:
+                _add_finding(
+                    findings,
+                    "WARN",
+                    f"pfsense:{code}",
+                    f"MTU mismatch on {tun_name} (tunnel={t_mtu}) vs {if_id} (iface={i_mtu})",
+                )
+
+        # WireGuard peers: keepalives + public DNS endpoint check
+        peer_endpoints: list[str] = []
+        for p in peers:
+            if not p.get("enabled"):
+                continue
+            ep = str(p.get("endpoint") or "")
+            peer_endpoints.append(ep)
+            if not p.get("persistentkeepalive"):
+                _add_finding(
+                    findings,
+                    "WARN",
+                    f"pfsense:{code}",
+                    f"WG peer {p.get('tun')} ({ep}) missing persistentkeepalive",
+                )
+            if ep in EXPECTED_PUBLIC_DNS:
+                resolved = _resolve_public_a(ep)
+                expected = EXPECTED_PUBLIC_DNS[ep]
+                if resolved and resolved != expected:
+                    _add_finding(
+                        findings,
+                        "WARN",
+                        f"pfsense:{code}",
+                        f"Public DNS for WG endpoint {ep} resolves to {resolved}, expected {expected}",
+                    )
+            if ep.startswith("pfs.") or ep.startswith("pfsense."):
+                _add_finding(
+                    findings,
+                    "INFO",
+                    f"pfsense:{code}",
+                    f"WG peer {p.get('tun')} uses GUI-style endpoint {ep} (needs public A record for site endpoint before migrating)",
+                )
+
+        # DNS host overrides
+        overrides = {f"{h['host']}.{h['domain']}": ",".join(h.get("ip") or []) for h in dns}
+        override_matrix[code] = overrides
+        for ep in peer_endpoints:
+            if ep in overrides:
+                _add_finding(
+                    findings,
+                    "CRIT",
+                    f"pfsense:{code}",
+                    f"Split-DNS deadlock risk: WG peer endpoint {ep} is locally overridden to {overrides[ep]}",
+                )
+
+        # Outbound NAT checks
+        for if_id, dest in meta["expected_nonat"]:
+            has_nonat = any(
+                (not m.get("disabled"))
+                and m.get("nonat")
+                and m.get("interface") == if_id
+                and m.get("destination") == dest
+                for m in nats
+            )
+            if not has_nonat:
+                _add_finding(
+                    findings,
+                    "WARN",
+                    f"pfsense:{code}",
+                    f"Missing active No-NAT outbound rule on {if_id} -> {dest}",
+                )
+
+        disabled_ts = [m["id"] for m in nats if m.get("interface") == "Tailscale" and m.get("disabled")]
+        if disabled_ts:
+            _add_finding(
+                findings,
+                "INFO",
+                f"pfsense:{code}",
+                f"Disabled legacy Tailscale outbound NAT rule IDs present: {disabled_ts}",
+            )
+
+        sites_report[code] = {
+            "gateways": [
+                {"name": g["name"], "status": g["status"], "delayMs": g.get("delay"), "lossPct": g.get("loss")}
+                for g in gws
+            ],
+            "tunnels": [{"name": t["name"], "mtu": t.get("mtu"), "port": t.get("listenport")} for t in tunnels],
+            "peers": [
+                {
+                    "tun": p.get("tun"),
+                    "endpoint": p.get("endpoint"),
+                    "port": p.get("port"),
+                    "keepalive": p.get("persistentkeepalive"),
+                }
+                for p in peers
+            ],
+            "dnsOverrides": overrides,
+        }
+
+    # Cross-site split-horizon DNS parity checks
+    expected_local_hosts = {
+        "pfs.rng.aldervall.se": "10.10.0.1",
+        "pfs.lfg.aldervall.se": "10.10.1.1",
+        "pfs.bro.aldervall.se": "10.10.2.1",
+        "pangolin.aldervall.se": "10.10.1.3",
+        "pangolin-api.aldervall.se": "10.10.1.3",
+    }
+    for code, overrides in override_matrix.items():
+        peer_eps = {p["endpoint"] for p in sites_report.get(code, {}).get("peers", [])}
+        for fqdn, expected_ip in expected_local_hosts.items():
+            if fqdn not in overrides:
+                if fqdn in peer_eps:
+                    _add_finding(
+                        findings,
+                        "INFO",
+                        f"pfsense:{code}",
+                        f"Local DNS override {fqdn} -> {expected_ip} intentionally withheld until WG peer switches off {fqdn}",
+                    )
+                else:
+                    _add_finding(
+                        findings,
+                        "WARN",
+                        f"pfsense:{code}",
+                        f"Missing local DNS override {fqdn} -> {expected_ip}",
+                    )
+            elif overrides[fqdn] != expected_ip:
+                _add_finding(
+                    findings,
+                    "WARN",
+                    f"pfsense:{code}",
+                    f"Local DNS override {fqdn} points to {overrides[fqdn]}, expected {expected_ip}",
+                )
+
+    return sites_report
+
+
+def audit_pangolin(findings: list[dict[str, str]]) -> dict[str, Any]:
+    orgs = pg._api_request("GET", "/orgs").get("data", {}).get("orgs", [])
+    org_reports: dict[str, Any] = {}
+    for o in orgs:
+        oid = str(o["orgId"])
+        rep = pg._audit_org(oid)
+        org_reports[oid] = rep
+
+        for s in rep["offlineNewtSites"]:
+            _add_finding(
+                findings,
+                "WARN",
+                f"pangolin:{oid}",
+                f"Newt site offline: {s['name']} (siteId={s['siteId']}, ver={s['newtVersion']})",
+            )
+        if len(rep["onlineNewtVersions"]) > 1:
+            _add_finding(
+                findings,
+                "INFO",
+                f"pangolin:{oid}",
+                f"Online Newt version drift: {rep['onlineNewtVersions']}",
+            )
+        for z in rep["zeroTargetEnabledResources"]:
+            _add_finding(
+                findings,
+                "WARN",
+                f"pangolin:{oid}",
+                f"Enabled non-inference resource has 0 enabled targets: {z['host']} (id={z['resourceId']})",
+            )
+        for h in rep["crossSiteHairpins"]:
+            _add_finding(
+                findings,
+                "WARN",
+                f"pangolin:{oid}",
+                f"Cross-site hairpin on {h['host']} (target {h['targetId']} -> {h['ip']} via {h['siteName']})",
+            )
+        for dt in rep["duplicateTargets"]:
+            _add_finding(
+                findings,
+                "WARN",
+                f"pangolin:{oid}",
+                f"Duplicate target on {dt['host']}: target {dt['targetId']} duplicates {dt['duplicateOf']} ({dt['ip']}:{dt['port']})",
+            )
+        if rep["duplicateDomains"]:
+            _add_finding(
+                findings,
+                "INFO",
+                f"pangolin:{oid}",
+                f"Duplicate baseDomain entries: {rep['duplicateDomains']}",
+            )
+        c = rep["counts"]
+        if c["enabledTargets"] > 0 and c["healthCheckedTargets"] < c["enabledTargets"]:
+            _add_finding(
+                findings,
+                "INFO",
+                f"pangolin:{oid}",
+                f"Target health-check coverage: {c['healthCheckedTargets']}/{c['enabledTargets']} enabled targets",
+            )
+    return org_reports
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Read-only site-to-site pfSense & Pangolin auditor")
+    parser.add_argument("--json", action="store_true", help="Output full report as JSON")
+    args = parser.parse_args()
+
+    dotenv = pg._load_dotenv(REPO_ROOT / ".env")
+    # Ensure Pangolin module can read .env even if invoked without exported env
+    for k in ("PANGOLIN_API_URL", "PANGOLIN_API_KEY"):
+        if k not in pg.os.environ and k in dotenv:
+            pg.os.environ[k] = dotenv[k]
+
+    findings: list[dict[str, str]] = []
+    pfs_rep = audit_pfsense(dotenv, findings)
+    try:
+        pg_rep = audit_pangolin(findings)
+    except Exception as exc:
+        pg_rep = {}
+        _add_finding(findings, "CRIT", "pangolin", f"Pangolin API audit failed: {exc}")
+
+    crit_count = sum(1 for f in findings if f["level"] == "CRIT")
+    warn_count = sum(1 for f in findings if f["level"] == "WARN")
+    info_count = sum(1 for f in findings if f["level"] == "INFO")
+
+    report = {
+        "summary": {"crit": crit_count, "warn": warn_count, "info": info_count},
+        "findings": findings,
+        "pfsense": pfs_rep,
+        "pangolin": pg_rep,
+    }
+
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print("=== pfSense Gateways & WireGuard ===")
+        for code, sr in pfs_rep.items():
+            gws = ", ".join(f"{g['name']}={g['status']}({g['delayMs']}ms/{g['lossPct']}%)" for g in sr["gateways"])
+            peers = ", ".join(f"{p['tun']}->{p['endpoint']}(ka={p['keepalive']})" for p in sr["peers"])
+            print(f"  [{code.upper()}] {gws}")
+            print(f"        peers: {peers}")
+        print("\n=== Pangolin Orgs ===")
+        for oid, pr in pg_rep.items():
+            c = pr["counts"]
+            print(
+                f"  [{oid}] sites={c['sites']} pub={c['publicResources']} priv={c['privateResources']} "
+                f"hc={c['healthCheckedTargets']}/{c['enabledTargets']}"
+            )
+        print(f"\n=== Findings (CRIT={crit_count}, WARN={warn_count}, INFO={info_count}) ===")
+        if not findings:
+            print("  No findings.")
+        else:
+            for f in findings:
+                print(f"  [{f['level']:4}] ({f['scope']}) {f['message']}")
+
+    return 1 if crit_count > 0 else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

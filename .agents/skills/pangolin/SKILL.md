@@ -14,25 +14,34 @@ Use this skill whenever inspecting or changing Pangolin organizations, sites, pu
 - **Local DNS requirement**: `pangolin-api.aldervall.se` must resolve locally to `10.10.1.3` on pfSense (`rng`, `lfg`, `bro`) so LAN/WireGuard requests arrive from `10.10.x.x` rather than WAN IPs.
 - **Secrets**: `PANGOLIN_API_URL` and `PANGOLIN_API_KEY` live in `.env` (git-ignored). Never print, log, or commit keys.
 
+## Live Org & Site Map
+
+- **Primary org**: `aldervall`
+  - **Local site**: `#45 Aldervall` (`type: local` on `10.10.1.3` — use for LFG `10.10.1.x` services or direct WG targets; never route `10.10.1.x` via a remote Newt site like `sal-rng-prx`).
+  - **Online Newt sites**: `#34 sal-rng-prx` (`10.10.0.x`), `#49 sal-lfg-prx` (`10.10.1.x`), `#37 vas-bro-prx` (`10.10.2.x`), `#38 hal-saq-prx`, `#60 sal-trg-prx`, `#64 skognet`.
+- **Other orgs**: `bingeit-vip` (`#63 watch.bingeit.vip`), `skogai`, `skogai2`, `test`.
+- **Domains**: `aldervall` (`aldervall.se`), `skogix` (`skogai.se`), `bingeit` (`bingeit.vip`), `smallhours` + `yzavw803ts8mf8o` (`smallhours.se` — live `smallhours.se`/`dev.smallhours.se` use `yzavw803ts8mf8o`, do not delete it).
+
 ## Available Tools
 
 - **MCP server** (`pangolin` in Claude Code / `pangolin_api` in Antigravity, backed by `pangolin/mcp_server.py`):
-  - **Discovery & read**: `list_orgs`, `get_org`, `list_sites`, `get_site`, `list_domains`, `list_public_resources`, `get_public_resource`, `list_resource_targets`, `list_resource_rules`, `list_private_resources`, `list_redirects`, `list_clients`, `list_users`, `list_roles`, `list_api_keys`, `list_resource_policies`, `get_logs`, `search_openapi`.
+  - **Audit & discovery**: `audit_org` (single-call health, hairpin, empty-resource, and health-check audit), `list_orgs`, `get_org`, `list_sites`, `get_site`, `list_domains`, `list_public_resources`, `get_public_resource`, `list_resource_targets`, `list_resource_rules`, `list_private_resources`, `list_redirects`, `list_clients`, `list_users`, `list_roles`, `list_api_keys`, `list_resource_policies`, `get_logs`, `search_openapi`.
   - **Write**: `create_public_resource`, `update_public_resource`, `delete_public_resource`, `create_resource_target`, `update_resource_target`, `delete_resource_target`, `create_resource_rule`, `delete_resource_rule`, `create_private_resource`, `delete_private_resource`, `create_redirect`, `delete_redirect`.
   - **Escape hatch**: `pangolin_api_request(method, path, query?, body?)` for any `/v1` endpoint not covered by a dedicated tool.
-- **CLI client**: `bin/pangolin METHOD /path [json]` (e.g. `bin/pangolin GET /orgs`).
-- **Traefik config helper**: `pangolin/traefik-config.sh` (`enable-api`, `remove-stepca`, supports `--dry-run` and watches Traefik logs for 10s with automatic rollback).
+- **CLI helpers**: `bin/pangolin METHOD /path [json]`, `bin/net-audit [--json]`, and `pangolin/traefik-config.sh` (`enable-api`, `remove-stepca`, `--dry-run`, 10s log check + auto-rollback).
 
-## Pangolin API Conventions
+## Pangolin API Conventions & Pitfalls
 
 - **Verbs are reversed from typical REST**:
-  - `PUT` **creates** (e.g. `PUT /org/{orgId}/public-resource`, `PUT /public-resource/{resourceId}/target`, `PUT /public-resource/{resourceId}/rule`, `PUT /org/{orgId}/redirect`).
-  - `POST` **updates** (e.g. `POST /public-resource/{resourceId}`, `POST /target/{targetId}`).
-  - `DELETE` **deletes** (note: redirect deletion is plural: `DELETE /org/{orgId}/redirects/{redirectId}`).
+  - `PUT` **creates** (`PUT /org/{orgId}/public-resource`, `PUT /public-resource/{resourceId}/target`, `PUT /public-resource/{resourceId}/rule`, `PUT /org/{orgId}/redirect`).
+  - `POST` **updates** (`POST /public-resource/{resourceId}`, `POST /target/{targetId}`).
+  - `DELETE` **deletes** (note redirect deletion is plural: `DELETE /org/{orgId}/redirects/{redirectId}`).
+- **AI Inference Gateway (`mode: "inference"`)**: Resources like `ai.aldervall.se`, `portal.aldervall.se`, `portal.skogai.se`, and `twogpus.aldervall.se` legitimately have `targets: []` — do NOT treat them as broken.
+- **Health checks (`hcEnabled`)**: Only enable `hcEnabled: true` after verifying the exact `hcPath` and HTTP status code (`hcStatus`) on the backend (an unverified path returning 302/401/404 will mark a healthy app down).
 - **Unknown endpoints**: Run `search_openapi(query=..., tag=..., method=...)` against `/v1/openapi.json` before guessing a path or payload.
 
 ## Safe Workflow
 
-1. **Read first**: Run `list_orgs` / `list_sites` / `list_public_resources` / `list_resource_targets` to inspect existing IDs (`orgId`, `siteId`, `domainId`, `resourceId`, `targetId`) before changing anything.
+1. **Read first**: Run `audit_org(orgId="aldervall")` or `./bin/net-audit` to inspect sites, targets, and existing IDs before changing anything.
 2. **Confirm destructive changes**: Double-check `resourceId`/`targetId` and avoid deleting active public resources, targets, or Traefik routes without explicit confirmation.
-3. **Verify after edits**: Re-read the resource/target/rule or query `get_logs` (`logType: "action"` or `"request"`) to confirm the change took effect.
+3. **Verify after edits**: Re-read the resource/target/rule, test the public HTTPS endpoint, or query `get_logs` (`logType: "action"` or `"request"`).

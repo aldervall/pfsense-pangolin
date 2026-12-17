@@ -189,6 +189,127 @@ def _enc(val: Any) -> str:
     return urllib.parse.quote(str(val), safe="")
 
 
+def _audit_org(org_id: str) -> dict[str, Any]:
+    """Audit sites, domains, resources, targets, hairpins, and health checks for one org."""
+    oid = _enc(org_id)
+    sites = _api_request("GET", f"/org/{oid}/sites").get("data", {}).get("sites", [])
+    domains = _api_request("GET", f"/org/{oid}/domains").get("data", {}).get("domains", [])
+    pubs = (
+        _api_request("GET", f"/org/{oid}/public-resources", query={"pageSize": 200})
+        .get("data", {})
+        .get("resources", [])
+    )
+    privs = _api_request("GET", f"/org/{oid}/private-resources").get("data", {}).get("resources", [])
+    redirs = _api_request("GET", f"/org/{oid}/redirects").get("data", {}).get("redirects", [])
+
+    site_by_id = {s.get("siteId"): s for s in sites}
+    offline_sites = [
+        {"siteId": s.get("siteId"), "name": s.get("name"), "newtVersion": s.get("newtVersion")}
+        for s in sites
+        if s.get("type") == "newt" and s.get("online") is False
+    ]
+    newt_versions = sorted(
+        {str(s.get("newtVersion")) for s in sites if s.get("type") == "newt" and s.get("online") and s.get("newtVersion")}
+    )
+
+    domain_counts: dict[str, list[str]] = {}
+    for d in domains:
+        bd = str(d.get("baseDomain") or "")
+        domain_counts.setdefault(bd, []).append(str(d.get("domainId")))
+    duplicate_domains = {k: v for k, v in domain_counts.items() if len(v) > 1}
+
+    zero_target_enabled: list[dict[str, Any]] = []
+    hairpins: list[dict[str, Any]] = []
+    duplicate_targets: list[dict[str, Any]] = []
+    total_enabled_targets = 0
+    hc_enabled_targets = 0
+    resources_summary: list[dict[str, Any]] = []
+
+    for r in pubs:
+        rid = r.get("resourceId")
+        host = r.get("fullDomain") or r.get("name")
+        mode = r.get("mode")
+        enabled = bool(r.get("enabled"))
+        targs = _api_request("GET", f"/public-resource/{_enc(rid)}/targets").get("data", {}).get("targets", [])
+
+        enabled_targs = [t for t in targs if t.get("enabled")]
+        if enabled and mode != "inference" and len(enabled_targs) == 0:
+            zero_target_enabled.append({"resourceId": rid, "host": host, "mode": mode})
+
+        seen_keys: dict[tuple[Any, Any, Any, Any], int] = {}
+        for t in targs:
+            tid = t.get("targetId")
+            sid = t.get("siteId")
+            ip = str(t.get("ip") or "")
+            port = t.get("port")
+            method = t.get("method")
+            key = (ip, port, method, t.get("path"))
+            if key in seen_keys:
+                duplicate_targets.append(
+                    {"resourceId": rid, "host": host, "targetId": tid, "duplicateOf": seen_keys[key], "ip": ip, "port": port}
+                )
+            else:
+                seen_keys[key] = tid
+
+            if t.get("enabled"):
+                total_enabled_targets += 1
+                if t.get("hcEnabled"):
+                    hc_enabled_targets += 1
+
+            site = site_by_id.get(sid, {})
+            sname = str(site.get("name") or "")
+            stype = str(site.get("type") or "")
+            # Detect obvious cross-site hairpins for known site LANs
+            if stype != "local":
+                if ip.startswith("10.10.1.") and "lfg" not in sname.lower():
+                    hairpins.append({"resourceId": rid, "host": host, "targetId": tid, "ip": ip, "siteId": sid, "siteName": sname, "reason": "10.10.1.x target routed via non-LFG site"})
+                elif ip.startswith("10.10.0.") and "rng" not in sname.lower() and stype == "newt" and "watch." not in sname.lower():
+                    hairpins.append({"resourceId": rid, "host": host, "targetId": tid, "ip": ip, "siteId": sid, "siteName": sname, "reason": "10.10.0.x target routed via non-RNG Newt site"})
+                elif ip.startswith("10.10.2.") and "bro" not in sname.lower():
+                    hairpins.append({"resourceId": rid, "host": host, "targetId": tid, "ip": ip, "siteId": sid, "siteName": sname, "reason": "10.10.2.x target routed via non-BRO site"})
+
+        resources_summary.append(
+            {
+                "resourceId": rid,
+                "host": host,
+                "enabled": enabled,
+                "mode": mode,
+                "sso": r.get("sso"),
+                "targetCount": len(targs),
+            }
+        )
+
+    return {
+        "orgId": org_id,
+        "counts": {
+            "sites": len(sites),
+            "domains": len(domains),
+            "publicResources": len(pubs),
+            "privateResources": len(privs),
+            "redirects": len(redirs),
+            "enabledTargets": total_enabled_targets,
+            "healthCheckedTargets": hc_enabled_targets,
+        },
+        "offlineNewtSites": offline_sites,
+        "onlineNewtVersions": newt_versions,
+        "duplicateDomains": duplicate_domains,
+        "zeroTargetEnabledResources": zero_target_enabled,
+        "crossSiteHairpins": hairpins,
+        "duplicateTargets": duplicate_targets,
+        "sites": [
+            {
+                "siteId": s.get("siteId"),
+                "name": s.get("name"),
+                "type": s.get("type"),
+                "online": s.get("online"),
+                "newtVersion": s.get("newtVersion"),
+            }
+            for s in sites
+        ],
+        "publicResources": resources_summary,
+    }
+
+
 def _obj_schema(
     properties: dict[str, Any],
     required: list[str] | None = None,
@@ -324,6 +445,11 @@ TOOLS: list[dict[str, Any]] = [
                 "method": {"type": "string", "enum": sorted(ALLOWED_METHODS), "description": "HTTP method filter"},
             }
         ),
+    },
+    {
+        "name": "audit_org",
+        "description": "Single-call read-only audit of a Pangolin organization (sites, Newt versions, empty resources, cross-site hairpins, duplicate targets, and health-check coverage).",
+        "inputSchema": _obj_schema({"orgId": {"type": "string", "description": "Organization ID"}}, ["orgId"]),
     },
     {
         "name": "create_public_resource",
@@ -514,6 +640,8 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
         return _api_request("GET", f"/org/{_enc(args['orgId'])}/logs/{lt}", query=q)
     if name == "search_openapi":
         return _search_openapi(args.get("query"), args.get("tag"), args.get("method"))
+    if name == "audit_org":
+        return _audit_org(str(args["orgId"]))
     if name == "create_public_resource":
         return _api_request("PUT", f"/org/{_enc(args['orgId'])}/public-resource", body=args["body"])
     if name == "update_public_resource":

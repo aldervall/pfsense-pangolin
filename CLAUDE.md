@@ -16,13 +16,15 @@ Pangolin reverse proxy runs on `10.10.1.3` (`pangolin.aldervall.se`, Integration
 
 - **MCP servers** (configured in `.mcp.json`, loaded with `./start.sh`):
   - `pfsense-rng`, `pfsense-lfg`, `pfsense-bro`: pfSense REST API MCP servers for each site.
-  - `pangolin`: stdio MCP server (`pangolin/mcp_server.py`) wrapping the Pangolin Integration API (`/v1`), including `list_*`, `get_*`, `create_*`, `update_*`, `delete_*`, `get_logs`, `search_openapi`, and `pangolin_api_request`.
+  - `pangolin`: stdio MCP server (`pangolin/mcp_server.py`) wrapping the Pangolin Integration API (`/v1`), including `audit_org`, `list_*`, `get_*`, `create_*`, `update_*`, `delete_*`, `get_logs`, `search_openapi`, and `pangolin_api_request`.
   - `trail-hub`: project memory MCP server (workspace `pfsense-pangolin` on `https://trail.aldervall.se`).
-- **CLI helpers**:
+- **Topology & CLI helpers**:
+  - `docs/topology.md`: authoritative WireGuard mesh, split-horizon DNS, Tailscale, and Pangolin org/site map.
+  - `bin/net-audit [--json]`: read-only cross-site auditor for gateways, WG MTU/keepalives/endpoints, DNS parity, outbound NAT, and Pangolin orgs.
   - `bin/pangolin METHOD /path [json]`: lightweight curl wrapper against `PANGOLIN_API_URL` (e.g. `bin/pangolin GET /orgs`).
   - `pangolin/traefik-config.sh`: safe POSIX sh editor for Pangolin's Traefik `dynamic_config.yml` (`enable-api`, `remove-stepca`, supports `--dry-run` + auto-rollback).
   - `./setup.sh` / `./start.sh`: validate keys/reachability, generate local Antigravity plugin configs, and launch Claude Code with `.env` loaded.
-- **Skill**: Load `.claude/skills/pangolin/SKILL.md` when working on Pangolin resources, targets, rules, domains, sites, or Traefik config.
+- **Skills** (under `.claude/skills/`): `pangolin`, `site-to-site`, and `pfsense-ops`. Load the matching skill before making infrastructure changes.
 
 ## Rules
 
