@@ -19,7 +19,7 @@ Use this skill whenever inspecting or changing Pangolin organizations, sites, pu
 - **Primary org**: `aldervall`
   - **Local site**: `#45 Aldervall` (`type: local` on `10.10.1.3` — use for LFG `10.10.1.x` services or direct WG targets; never route `10.10.1.x` via a remote Newt site like `sal-rng-prx`).
   - **Online Newt sites**: `#34 sal-rng-prx` (`10.10.0.x`), `#49 sal-lfg-prx` (`10.10.1.x`), `#37 vas-bro-prx` (`10.10.2.x`), `#38 hal-saq-prx`, `#60 sal-trg-prx`, `#64 skognet`.
-- **Other orgs**: `bingeit-vip` (`#63 watch.bingeit.vip`), `skogai`, `skogai2`, `test`.
+- **Other orgs**: `bingeit-vip` (`#63 watch.bingeit.vip`).
 - **Domains**: `aldervall` (`aldervall.se`), `skogix` (`skogai.se`), `bingeit` (`bingeit.vip`), `smallhours` + `yzavw803ts8mf8o` (`smallhours.se` — live `smallhours.se`/`dev.smallhours.se` use `yzavw803ts8mf8o`, do not delete it).
 
 ## Available Tools

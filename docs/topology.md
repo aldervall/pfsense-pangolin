@@ -74,5 +74,5 @@ flowchart LR
 - **Primary Org:** `aldervall`
   - **Local site:** `#45 Aldervall` (`type: local`, runs directly on `10.10.1.3` — use for `10.10.1.x` / LFG services and WG-reachable services where Newt isn't needed).
   - **Online Newt sites:** `#34 sal-rng-prx` (`10.10.0.x`), `#49 sal-lfg-prx` (`10.10.1.x`), `#37 vas-bro-prx` (`10.10.2.x`), `#38 hal-saq-prx`, `#60 sal-trg-prx`, `#64 skognet`.
-  - **Secondary Orgs:** `bingeit-vip` (site `#63 watch.bingeit.vip`), `skogai` (`#47` offline WSL), `skogai2` (`#61` offline podman), `test` (`0` sites, `12` clients).
+  - **Secondary Org:** `bingeit-vip` (site `#63 watch.bingeit.vip`).
 - **Resource modes:** `mode=inference` resources (`ai`, `portal`, `twogpus`) are AI Inference Gateway endpoints and legitimately have `targets=[]`.
