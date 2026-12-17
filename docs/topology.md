@@ -55,7 +55,7 @@ flowchart LR
 | RNG → SHQ | `tun_wg2` (`opt4`) | `10.6.213.1/30` | `shq.aldervall.se` | `51823` → `51823` | `1440` | `25s` |
 | SHQ → RNG | `tun_wg0` (`opt2`) | `10.6.213.2/30` | `rng.aldervall.se` | `51823` → `51823` | `1440` | `25s` |
 
-> **SHQ is a spoke linked to RNG only** (no LFG/BRO tunnels, not part of the split-horizon DNS parity matrix). SHQ is pfSense CE 2.9.1 (MCP runs with `CE_2_9_2`, same RESTAPI 2.11.1), webGUI is HTTP-only, MCP uses `http://pfs.shq.aldervall.se` with `extra_hosts` → `10.10.20.1`. SHQ Tailscale has `acceptroutes=on` (pushes `10.10.0.0/24` etc. via `tailscale0`); the WG static route `10.10.0.0/24 → WG_RINGATAN_GW` overrides it, same as on BRO. `acceptdns` was turned off on 2026-12-17 (MagicDNS answered `pfs.rng` with `10.10.0.1`, which pulled the WG endpoint into Tailscale).
+> **SHQ is a spoke linked to RNG only** (no LFG/BRO tunnels, not part of the split-horizon DNS parity matrix). SHQ is pfSense CE 2.9.1 (MCP runs with `CE_2_9_2`, same RESTAPI 2.11.1), webGUI is HTTPS with Let's Encrypt cert `pfs-shq-le` (ACME account `le-prod`, Cloudflare DNS-01 with its own token, renewal cron 03:16), MCP uses `https://pfs.shq.aldervall.se` with `extra_hosts` → `10.10.20.1` and CA bundle `certs/fw1-ca-bundle.pem`. SHQ Tailscale has `acceptroutes=on` (pushes `10.10.0.0/24` etc. via `tailscale0`); the WG static route `10.10.0.0/24 → WG_RINGATAN_GW` overrides it, same as on BRO. `acceptdns` was turned off on 2026-12-17 (MagicDNS answered `pfs.rng` with `10.10.0.1`, which pulled the WG endpoint into Tailscale).
 
 > **Port scheme (since 2026-12-17):** one UDP port per link, identical on both ends — RNG↔LFG `51820`, RNG↔BRO `51821`, LFG↔BRO `51822`, RNG↔SHQ `51823`. A new link takes the next free port. (LFG used to listen on 51821 because a now-deleted, disabled Headscale port forward held 51820.)
 
@@ -68,11 +68,13 @@ flowchart LR
 | `pfs.rng.aldervall.se` | `10.10.0.1` | `10.10.0.1` | `10.10.0.1` | Direct WebGUI over WG; never override a host used as a WG endpoint. |
 | `pfs.lfg.aldervall.se` | `10.10.1.1` | `10.10.1.1` | `10.10.1.1` | Direct WebGUI over WG. |
 | `pfs.bro.aldervall.se` | `10.10.2.1` | `10.10.2.1` | `10.10.2.1` | Direct WebGUI over WG. |
+| `pfs.shq.aldervall.se` | `10.10.20.1` | — | — | SHQ only links to RNG; SHQ itself also overrides `pfs.shq` and `pfs.rng`. |
 | `pangolin.aldervall.se` | `10.10.1.3` | `10.10.1.3` | `10.10.1.3` | Direct Pangolin dashboard over WG. |
 | `pangolin-api.aldervall.se` | `10.10.1.3` | `10.10.1.3` | `10.10.1.3` | Required so API requests hit Traefik's `lan-only` allowlist (`10.10.0.0/16`). |
 | `hs.aldervall.se` | *(public)* | `10.10.1.3` | *(public)* | Kept public on `rng` & `bro` so Tailscale remains an out-of-band backup if WG goes down. |
 
 - **Symmetric No-NAT:** All 6 WG links have `nonat: true` rules at the top of the hybrid outbound NAT table so sites see real LAN source IPs (important for Login Protection / sshguard).
+- **No public `pfs.*` records:** the `pfs.<site>` names exist only as local overrides on the firewalls and via Headscale split DNS (`dns.nameservers.split`: `<site>.aldervall.se` → that site's pfSense resolver, for rng/lfg/bro/shq). Off-net they fall through to the `*.aldervall.se` wildcard (Pangolin on LFG). MCP containers use `extra_hosts`.
 - **Tailscale `accept-dns=false`:** Must remain disabled on all three pfSense boxes (`tailscale debug prefs | grep CorpDNS` → `false`) so Headscale never hijacks `/etc/resolv.conf` or WireGuard endpoint resolution.
 
 ## Pangolin Reverse Proxy (`10.10.1.3`)
