@@ -8,7 +8,7 @@ Authoritative reference for AI agents operating `/opt/pfsense-pangolin`. Always 
 flowchart LR
     subgraph RNG["Ringatan (rng) · 10.10.0.0/24"]
         PFS_RNG["pfs.rng.aldervall.se\n10.10.0.1 · WAN 212.85.82.86"]
-        RNG_SVC["10.10.0.21\npfSense MCPs :3101-3103\nSmall Hours · Trail · Sharkord\nNewt sal-rng-prx (#34)"]
+        RNG_SVC["10.10.0.21\npfSense MCPs :3101-3104\nSmall Hours · Trail · Sharkord\nNewt sal-rng-prx (#34)"]
     end
 
     subgraph LFG["Leafgrove (lfg) · 10.10.1.0/24 + VLAN99"]
@@ -21,9 +21,14 @@ flowchart LR
         BRO_SVC["Newt vas-bro-prx (#37)"]
     end
 
+    subgraph SHQ["SHQ (shq) · 10.10.20.0/24"]
+        PFS_SHQ["pfs.shq.aldervall.se\n10.10.20.1 · WAN 31.208.67.10"]
+    end
+
     PFS_RNG <-->|"tun_wg0 · 10.6.210.0/30\nMTU 1440 · keepalive 25s"| PFS_LFG
     PFS_RNG <-->|"tun_wg1↔tun_wg0 · 10.6.211.0/30\nMTU 1440 · keepalive 25s"| PFS_BRO
     PFS_LFG <-->|"tun_wg1 · 10.6.212.0/30\nMTU 1440 · keepalive 25s"| PFS_BRO
+    PFS_RNG <-->|"tun_wg2↔tun_wg0 · 10.6.213.0/30\nMTU 1440 · keepalive 25s"| PFS_SHQ
 ```
 
 ### Site Inventory
@@ -33,6 +38,7 @@ flowchart LR
 | `rng` | Ringatan (Sala) | `pfs.rng.aldervall.se` | `10.10.0.0/24` | `212.85.82.86` | `pfsense-rng` (`10.10.0.21:3101`) |
 | `lfg` | Leafgrove | `pfs.lfg.aldervall.se` | `10.10.1.0/24`, `10.10.99.0/24` (toward RNG) | `213.64.127.33` | `pfsense-lfg` (`10.10.0.21:3102`) |
 | `bro` | BRON | `pfs.bro.aldervall.se` | `10.10.2.0/24` | `83.252.44.17` | `pfsense-bro` (`10.10.0.21:3103`) |
+| `shq` | SHQ | `pfs.shq.aldervall.se` | `10.10.20.0/24` (+ `192.168.68.0/24` office, not in WG) | `31.208.67.10` (DHCP) | `pfsense-shq` (`10.10.0.21:3104`) |
 
 > Note: LFG also hosts isolated VLANs (`10.10.200.0/24` Airbnb and `192.168.100.0/24` GoranLAN are restricted to internet-only via `!RFC1918_Tailscale`, plus `10.10.21.0/24` IPCAM), and BRO hosts `10.10.22.0/24`, `10.10.102.0/24`, `10.10.122.0/24` — these are not in WG AllowedIPs.
 
@@ -40,24 +46,26 @@ flowchart LR
 
 | Link | Local Tunnel & Interface | Tunnel CIDR | Peer Endpoint | Listen / Peer Port | MTU | Keepalive |
 |---|---|---|---|---|---|---|
-| RNG → LFG | `tun_wg0` (`opt1`) | `10.6.210.1/30` | `lfg.aldervall.se` | `51820` → `51821` | `1440` | `25s` |
-| LFG → RNG | `tun_wg0` (`opt7`) | `10.6.210.2/30` | `pfs.rng.aldervall.se` *(see note below)* | `51821` → `51820` | `1440` | `25s` |
-| RNG → BRO | `tun_wg1` (`opt2`) | `10.6.211.1/30` | `bron.aldervall.se` | `51821` → `51821` | `1440` | `25s` |
-| BRO → RNG | `tun_wg0` (`opt4`) | `10.6.211.2/30` | `rng.aldervall.se` *(see note below)* | `51821` → `51821` | `1440` | `25s` |
-| LFG → BRO | `tun_wg1` (`opt8`) | `10.6.212.1/30` | `bron.aldervall.se` | `51822` → `51822` | `1440` | `25s` |
+| RNG → LFG | `tun_wg0` (`opt1`) | `10.6.210.1/30` | `lfg.aldervall.se` | `51820` → `51820` | `1440` | `25s` |
+| LFG → RNG | `tun_wg0` (`opt7`) | `10.6.210.2/30` | `rng.aldervall.se` | `51820` → `51820` | `1440` | `25s` |
+| RNG → BRO | `tun_wg1` (`opt2`) | `10.6.211.1/30` | `bro.aldervall.se` | `51821` → `51821` | `1440` | `25s` |
+| BRO → RNG | `tun_wg0` (`opt4`) | `10.6.211.2/30` | `rng.aldervall.se` | `51821` → `51821` | `1440` | `25s` |
+| LFG → BRO | `tun_wg1` (`opt8`) | `10.6.212.1/30` | `bro.aldervall.se` | `51822` → `51822` | `1440` | `25s` |
 | BRO → LFG | `tun_wg1` (`opt5`) | `10.6.212.2/30` | `lfg.aldervall.se` | `51822` → `51822` | `1440` | `25s` |
+| RNG → SHQ | `tun_wg2` (`opt4`) | `10.6.213.1/30` | `shq.aldervall.se` | `51823` → `51823` | `1440` | `25s` |
+| SHQ → RNG | `tun_wg0` (`opt2`) | `10.6.213.2/30` | `rng.aldervall.se` | `51823` → `51823` | `1440` | `25s` |
 
-> [!WARNING]
-> **Pending Cloudflare DNS fix (`rng.aldervall.se`):** Currently, `rng.aldervall.se` hits Cloudflare's `*.aldervall.se` wildcard (`213.64.127.33`, LFG), while `pfs.rng.aldervall.se` points to `212.85.82.86` (RNG).
-> Once you add a DNS-only (`proxy: false`) Cloudflare `A` record **`rng.aldervall.se → 212.85.82.86`**:
-> 1. Switch `LFG tun_wg0` peer 0 endpoint from `pfs.rng.aldervall.se` to `rng.aldervall.se`.
-> 2. Add local DNS override `pfs.rng.aldervall.se → 10.10.0.1` on LFG.
+> **SHQ is a spoke linked to RNG only** (no LFG/BRO tunnels, not part of the split-horizon DNS parity matrix). SHQ is pfSense CE 2.9.1 (MCP runs with `CE_2_9_2`, same RESTAPI 2.11.1), webGUI is HTTP-only, MCP uses `http://pfs.shq.aldervall.se` with `extra_hosts` → `10.10.20.1`. SHQ Tailscale has `acceptroutes=on` (pushes `10.10.0.0/24` etc. via `tailscale0`); the WG static route `10.10.0.0/24 → WG_RINGATAN_GW` overrides it, same as on BRO. `acceptdns` was turned off on 2026-12-17 (MagicDNS answered `pfs.rng` with `10.10.0.1`, which pulled the WG endpoint into Tailscale).
+
+> **Port scheme (since 2026-12-17):** one UDP port per link, identical on both ends — RNG↔LFG `51820`, RNG↔BRO `51821`, LFG↔BRO `51822`, RNG↔SHQ `51823`. A new link takes the next free port. (LFG used to listen on 51821 because a now-deleted, disabled Headscale port forward held 51820.)
+
+> **Endpoint naming (since 2026-12-17):** WG peers always use the public-only `<site>.aldervall.se` records (`rng`, `lfg`, `bro`, `shq` — explicit DNS-only A records in Cloudflare, never the `*.aldervall.se` wildcard, which points at LFG). `pfs.<site>.aldervall.se` is for the webGUI and gets split-horizon local overrides. Before 2026-12-17 BRO's `rng.aldervall.se` hit the wildcard (LFG) and only worked because RNG's keepalives made WireGuard roam to the right address.
 
 ## Split-Horizon DNS & Tailscale Invariants
 
 | Hostname | `rng` | `lfg` | `bro` | Why |
 |---|---|---|---|---|
-| `pfs.rng.aldervall.se` | `10.10.0.1` | *(withheld until `rng.aldervall.se` A record)* | `10.10.0.1` | Direct WebGUI over WG; never override a host used as a WG endpoint. |
+| `pfs.rng.aldervall.se` | `10.10.0.1` | `10.10.0.1` | `10.10.0.1` | Direct WebGUI over WG; never override a host used as a WG endpoint. |
 | `pfs.lfg.aldervall.se` | `10.10.1.1` | `10.10.1.1` | `10.10.1.1` | Direct WebGUI over WG. |
 | `pfs.bro.aldervall.se` | `10.10.2.1` | `10.10.2.1` | `10.10.2.1` | Direct WebGUI over WG. |
 | `pangolin.aldervall.se` | `10.10.1.3` | `10.10.1.3` | `10.10.1.3` | Direct Pangolin dashboard over WG. |

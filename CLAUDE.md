@@ -9,13 +9,14 @@ Workspace instructions for Claude Code in `/opt/pfsense-pangolin`. Also read `AG
 | Ringatan (`rng`) | `pfs.rng.aldervall.se` (10.10.0.1) | `10.10.0.0/24` | `pfsense-rng` (`10.10.0.21:3101`) |
 | Leafgrove (`lfg`) | `pfs.lfg.aldervall.se` (10.10.1.1) | `10.10.1.0/24` + `10.10.99.0/24` | `pfsense-lfg` (`10.10.0.21:3102`) |
 | BRON (`bro`) | `pfs.bro.aldervall.se` (10.10.2.1) | `10.10.2.0/24` | `pfsense-bro` (`10.10.0.21:3103`) |
+| SHQ (`shq`) | `pfs.shq.aldervall.se` (10.10.20.1) | `10.10.20.0/24` | `pfsense-shq` (`10.10.0.21:3104`) |
 
 Pangolin reverse proxy runs on `10.10.1.3` (`pangolin.aldervall.se`, Integration API at `https://pangolin-api.aldervall.se/v1`).
 
 ## Available MCP Servers & CLI Tools
 
 - **MCP servers** (configured in `.mcp.json`, loaded with `./start.sh`):
-  - `pfsense-rng`, `pfsense-lfg`, `pfsense-bro`: pfSense REST API MCP servers for each site.
+  - `pfsense-rng`, `pfsense-lfg`, `pfsense-bro`, `pfsense-shq`: pfSense REST API MCP servers for each site (SHQ is reached over its WireGuard link to RNG only).
   - `pangolin`: stdio MCP server (`pangolin/mcp_server.py`) wrapping the Pangolin Integration API (`/v1`), including `audit_org`, `list_*`, `get_*`, `create_*`, `update_*`, `delete_*`, `get_logs`, `search_openapi`, and `pangolin_api_request`.
   - `trail-hub`: project memory MCP server (workspace `pfsense-pangolin` on `https://trail.aldervall.se`).
 - **Topology & CLI helpers**:

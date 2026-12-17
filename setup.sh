@@ -5,7 +5,7 @@ ok=1
 if [ ! -f .env ]; then cp .env.example .env; chmod 600 .env; echo "Created .env from .env.example: fill in the keys, then run me again."; exit 1; fi
 [ "$(stat -c %a .env 2>/dev/null || stat -f %Lp .env)" = 600 ] || { chmod 600 .env; echo "fixed .env permissions to 600"; }
 set -a; . ./.env; set +a
-for v in PANGOLIN_API_URL PANGOLIN_API_KEY PFSENSE_MCP_RNG_KEY PFSENSE_MCP_LFG_KEY PFSENSE_MCP_BRO_KEY TRAIL_HUB_TOKEN; do
+for v in PANGOLIN_API_URL PANGOLIN_API_KEY PFSENSE_MCP_RNG_KEY PFSENSE_MCP_LFG_KEY PFSENSE_MCP_BRO_KEY PFSENSE_MCP_SHQ_KEY TRAIL_HUB_TOKEN; do
   [ -n "${!v:-}" ] && echo "ok    $v is set" || { echo "MISSING $v"; ok=0; }
 done
 if [ -n "${PFSENSE_MCP_RNG_KEY:-}" ] && [ -n "${PFSENSE_MCP_LFG_KEY:-}" ] && [ -n "${PFSENSE_MCP_BRO_KEY:-}" ]; then
@@ -29,6 +29,11 @@ cfg = {
         },
     }
 }
+if os.environ.get("PFSENSE_MCP_SHQ_KEY"):
+    cfg["mcpServers"]["shq"] = {
+        "url": os.environ.get("PFSENSE_MCP_SHQ_URL") or "http://10.10.0.21:3104/mcp",
+        "headers": {"Authorization": f"Bearer {os.environ['PFSENSE_MCP_SHQ_KEY']}"},
+    }
 out = ".agents/plugins/pfsense/mcp_config.json"
 with open(out, "w") as f:
     json.dump(cfg, f, indent=2)
@@ -84,6 +89,7 @@ check() { # name url [bearer]
 check pfsense-rng "$PFSENSE_MCP_RNG_URL" "$PFSENSE_MCP_RNG_KEY"
 check pfsense-lfg "$PFSENSE_MCP_LFG_URL" "$PFSENSE_MCP_LFG_KEY"
 check pfsense-bro "$PFSENSE_MCP_BRO_URL" "$PFSENSE_MCP_BRO_KEY"
+check pfsense-shq "${PFSENSE_MCP_SHQ_URL:-http://10.10.0.21:3104/mcp}" "$PFSENSE_MCP_SHQ_KEY"
 check pangolin-api "$PANGOLIN_API_URL/orgs" "$PANGOLIN_API_KEY"
 command -v python3 >/dev/null && echo "ok    python3 installed" || { echo "FAIL  python3 not installed"; ok=0; }
 if command -v claude >/dev/null || command -v agy >/dev/null; then

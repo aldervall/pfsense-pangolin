@@ -1,12 +1,13 @@
 # pfsense-pangolin
 
-Workspace for managing the homelab network with **Claude Code** or **Antigravity**: three pfSense firewalls (via MCP) and the Pangolin reverse proxy (via its Integration API MCP server and CLI tools).
+Workspace for managing the homelab network with **Claude Code** or **Antigravity**: four pfSense firewalls (via MCP) and the Pangolin reverse proxy (via its Integration API MCP server and CLI tools).
 
 | Site | Firewall | LAN | MCP |
 |---|---|---|---|
 | Ringatan (rng) | pfs.rng.aldervall.se | 10.10.0.0/24 | `pfsense-rng` → 10.10.0.21:3101 |
 | Leafgrove (lfg) | pfs.lfg.aldervall.se | 10.10.1.0/24 | `pfsense-lfg` → 10.10.0.21:3102 |
 | BRON (bro) | pfs.bro.aldervall.se | 10.10.2.0/24 | `pfsense-bro` → 10.10.0.21:3103 |
+| SHQ (shq) | pfs.shq.aldervall.se | 10.10.20.0/24 | `pfsense-shq` → 10.10.0.21:3104 |
 
 Pangolin runs on 10.10.1.3 (`pangolin.aldervall.se`, Integration API at `https://pangolin-api.aldervall.se/v1`).
 
@@ -15,7 +16,7 @@ Pangolin runs on 10.10.1.3 (`pangolin.aldervall.se`, Integration API at `https:/
 1. Clone this repo.
 2. Run `./setup.sh`. The first run creates `.env` from `.env.example`.
 3. Fill in `.env` (it stays on this computer and is git-ignored):
-   - `PFSENSE_MCP_*_KEY`: the bearer keys of the MCP containers on 10.10.0.21 (`FW1/2/3_MCP_API_KEY` in `/opt/pfsense-mcp-server/.env`).
+   - `PFSENSE_MCP_*_KEY`: the bearer keys of the MCP containers on 10.10.0.21 (`FW1/2/3/4_MCP_API_KEY` in `/opt/pfsense-mcp-server/.env`).
    - `PANGOLIN_API_KEY`: create a new key per computer in Pangolin, so each one can be revoked on its own.
    - `TRAIL_HUB_TOKEN`: your Trail Hub token for the `pfsense-pangolin` workspace (`https://trail.aldervall.se`).
 4. Run `./setup.sh` again until everything says `ok`. This also generates the git-ignored Antigravity MCP configs under `.agents/plugins/*/mcp_config.json` (`pfsense`, `pangolin`, and `trail-hub`).

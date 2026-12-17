@@ -15,6 +15,11 @@
       "url": "${PFSENSE_MCP_BRO_URL:-http://10.10.0.21:3103/mcp}",
       "headers": { "Authorization": "Bearer ${PFSENSE_MCP_BRO_KEY}" }
     },
+    "pfsense-shq": {
+      "type": "http",
+      "url": "${PFSENSE_MCP_SHQ_URL:-http://10.10.0.21:3104/mcp}",
+      "headers": { "Authorization": "Bearer ${PFSENSE_MCP_SHQ_KEY}" }
+    },
     "trail-hub": {
       "type": "http",
       "url": "${TRAIL_HUB_URL:-https://trail.aldervall.se/mcp?workspace=pfsense-pangolin}",

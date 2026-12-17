@@ -438,7 +438,7 @@ Note that actual disk expansion must be performed manually by an operator with a
 
 ## Workspace Tools (pfSense + Pangolin)
 
-- **pfSense MCP servers**: `pfsense-rng` (`10.10.0.21:3101`), `pfsense-lfg` (`10.10.0.21:3102`), `pfsense-bro` (`10.10.0.21:3103`) — configured in `.mcp.json` (Claude Code) and generated into `.agents/plugins/pfsense/mcp_config.json` by `./setup.sh` (Antigravity).
+- **pfSense MCP servers**: `pfsense-rng` (`10.10.0.21:3101`), `pfsense-lfg` (`10.10.0.21:3102`), `pfsense-bro` (`10.10.0.21:3103`), `pfsense-shq` (`10.10.0.21:3104`) — configured in `.mcp.json` (Claude Code) and generated into `.agents/plugins/pfsense/mcp_config.json` by `./setup.sh` (Antigravity).
 - **Pangolin Integration API MCP server**: `pangolin/mcp_server.py` (registered as `pangolin` in `.mcp.json` for Claude Code and `pangolin_api` via `.agents/plugins/pangolin/` for Antigravity). Includes `audit_org` for single-call org audits. Uses `PANGOLIN_API_URL` and `PANGOLIN_API_KEY` from `.env`. Note Pangolin uses `PUT` to create, `POST` to update, and `DELETE` to delete; call `search_openapi` before guessing paths.
 - **Topology, auditor & skills**: Read `docs/topology.md` and run `./bin/net-audit` before making site-to-site or Pangolin changes. Use `bin/pangolin` for quick API calls, `pangolin/traefik-config.sh` for Traefik's `dynamic_config.yml`, and the `pangolin`, `site-to-site`, and `pfsense-ops` skills (`.agents/skills/` / `.claude/skills/`).
 
