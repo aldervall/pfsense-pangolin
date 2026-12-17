@@ -18,7 +18,7 @@ And read [docs/topology.md](../../../docs/topology.md) for the live interface/tu
 ## Non-Negotiable Invariants
 
 1. **WG endpoints must resolve via public DNS — NEVER locally overridden:**
-   - WG peers must point at public A records (`rng.aldervall.se`, `lfg.aldervall.se`, `bro.aldervall.se`, `shq.aldervall.se`), each an explicit DNS-only Cloudflare A record — a missing record silently falls through to the `*.aldervall.se` wildcard (LFG).
+   - WG peers must point at public A records (`rng.aldervall.se`, `lfg.aldervall.se`, `brn.aldervall.se`, `shq.aldervall.se`), each an explicit DNS-only Cloudflare A record — a missing record silently falls through to the `*.aldervall.se` wildcard (LFG).
    - Never add a local DNS host override for a hostname used by a WG peer on that firewall (causes instant tunnel deadlock on reboot/reload).
    - GUI names (`pfs.{rng,lfg,bro}.aldervall.se`) are for local WebGUI access over WG.
 2. **Tailscale `accept-dns=false` on all pfSense hosts:**

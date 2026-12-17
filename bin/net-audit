@@ -73,12 +73,10 @@ SITE_META = {
 }
 
 EXPECTED_PUBLIC_DNS = {
+    # WG endpoint names (DDNS-updated, DNS-only). pfs.* names are LAN/WG-only, no public records.
     "rng.aldervall.se": "212.85.82.86",
-    "pfs.rng.aldervall.se": "212.85.82.86",
     "lfg.aldervall.se": "213.64.127.33",
-    "pfsense.lfg.aldervall.se": "213.64.127.33",
-    "bro.aldervall.se": "83.252.44.17",
-    "pfs.shq.aldervall.se": "31.208.67.10",
+    "brn.aldervall.se": "83.252.44.17",
     "shq.aldervall.se": "31.208.67.10",
 }
 
