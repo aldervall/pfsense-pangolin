@@ -1,0 +1,5 @@
+{
+  "name": "pfsense",
+  "version": "1.0.0",
+  "description": "Workspace-scoped pfSense MCP servers (rng, lfg, bro)"
+}

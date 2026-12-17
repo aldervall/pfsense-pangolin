@@ -1,0 +1,29 @@
+{
+  "mcpServers": {
+    "pfsense-rng": {
+      "type": "http",
+      "url": "${PFSENSE_MCP_RNG_URL:-http://10.10.0.21:3101/mcp}",
+      "headers": { "Authorization": "Bearer ${PFSENSE_MCP_RNG_KEY}" }
+    },
+    "pfsense-lfg": {
+      "type": "http",
+      "url": "${PFSENSE_MCP_LFG_URL:-http://10.10.0.21:3102/mcp}",
+      "headers": { "Authorization": "Bearer ${PFSENSE_MCP_LFG_KEY}" }
+    },
+    "pfsense-bro": {
+      "type": "http",
+      "url": "${PFSENSE_MCP_BRO_URL:-http://10.10.0.21:3103/mcp}",
+      "headers": { "Authorization": "Bearer ${PFSENSE_MCP_BRO_KEY}" }
+    },
+    "trail-hub": {
+      "type": "http",
+      "url": "${TRAIL_HUB_URL:-https://trail.aldervall.se/mcp?workspace=pfsense-pangolin}",
+      "headers": { "Authorization": "Bearer ${TRAIL_HUB_TOKEN}" }
+    },
+    "pangolin": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["pangolin/mcp_server.py"]
+    }
+  }
+}

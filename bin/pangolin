@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Minimal Pangolin Integration API client. Usage: bin/pangolin GET /orgs   |   bin/pangolin PUT /org/ID/resource '{"name":"x"}'
+# Reads PANGOLIN_API_URL and PANGOLIN_API_KEY from ../.env (or the environment). Never prints the key.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -z "${PANGOLIN_API_KEY:-}" ] && [ -f "$here/.env" ]; then set -a; . "$here/.env"; set +a; fi
+: "${PANGOLIN_API_URL:?set PANGOLIN_API_URL in .env}" "${PANGOLIN_API_KEY:?set PANGOLIN_API_KEY in .env}"
+m="${1:?method}"; p="${2:?path, e.g. /orgs}"; body="${3:-}"
+args=(-sS -m 30 -X "$m" -H "Authorization: Bearer $PANGOLIN_API_KEY" -H 'Accept: application/json')
+[ -n "$body" ] && args+=(-H 'Content-Type: application/json' --data-binary "$body")
+curl "${args[@]}" "${PANGOLIN_API_URL%/}$p"
+echo

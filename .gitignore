@@ -1,0 +1,11 @@
+# secrets, per computer
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.agents/plugins/*/mcp_config.json
+# tool caches / local state
+/graft/
+.omo/
+*.bak
+*.log
