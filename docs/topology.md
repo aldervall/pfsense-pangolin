@@ -34,7 +34,7 @@ flowchart LR
 | `lfg` | Leafgrove | `pfs.lfg.aldervall.se` | `10.10.1.0/24`, `10.10.99.0/24` (toward RNG) | `213.64.127.33` | `pfsense-lfg` (`10.10.0.21:3102`) |
 | `bro` | BRON | `pfs.bro.aldervall.se` | `10.10.2.0/24` | `83.252.44.17` | `pfsense-bro` (`10.10.0.21:3103`) |
 
-> Note: LFG also hosts isolated VLANs (`10.10.98.0/24`, `10.10.200.0/24`, `192.168.100.0/24`, `10.10.21.0/24`), and BRO hosts `10.10.22.0/24`, `10.10.102.0/24`, `10.10.122.0/24` — these are not in WG AllowedIPs and stay NATed if crossing tunnels.
+> Note: LFG also hosts isolated VLANs (`10.10.200.0/24` Airbnb and `192.168.100.0/24` GoranLAN are restricted to internet-only via `!RFC1918_Tailscale`, plus `10.10.21.0/24` IPCAM), and BRO hosts `10.10.22.0/24`, `10.10.102.0/24`, `10.10.122.0/24` — these are not in WG AllowedIPs.
 
 ### WireGuard Tunnel & Peer Matrix
 
