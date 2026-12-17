@@ -74,7 +74,7 @@ flowchart LR
 | `hs.aldervall.se` | *(public)* | `10.10.1.3` | *(public)* | Kept public on `rng` & `bro` so Tailscale remains an out-of-band backup if WG goes down. |
 
 - **Symmetric No-NAT:** All 6 WG links have `nonat: true` rules at the top of the hybrid outbound NAT table so sites see real LAN source IPs (important for Login Protection / sshguard).
-- **No public `pfs.*` records:** the `pfs.<site>` names exist only as local overrides on the firewalls and via Headscale split DNS (`dns.nameservers.split`: `<site>.aldervall.se` → that site's pfSense resolver, for rng/lfg/bro/shq). Off-net they fall through to the `*.aldervall.se` wildcard (Pangolin on LFG). MCP containers use `extra_hosts`.
+- **No public `pfs.*` records:** the `pfs.<site>` names exist only as local overrides on the firewalls and via Headscale split DNS (`dns.nameservers.split`: `<site>.aldervall.se` → that site's pfSense resolver, for rng/lfg/bro/shq). Off-net they do not resolve at all (the `*.aldervall.se` wildcard does not cover names below existing `<site>.aldervall.se` records). No pfSense exposes its webGUI on WAN; reach is LAN, site-to-site WG, and Tailscale subnet routes. MCP containers use `extra_hosts`.
 - **Tailscale `accept-dns=false`:** Must remain disabled on all three pfSense boxes (`tailscale debug prefs | grep CorpDNS` → `false`) so Headscale never hijacks `/etc/resolv.conf` or WireGuard endpoint resolution.
 
 ## Pangolin Reverse Proxy (`10.10.1.3`)
