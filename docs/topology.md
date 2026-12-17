@@ -61,6 +61,8 @@ flowchart LR
 
 > **Endpoint naming (since 2026-12-17):** WG peers always use the public-only `<site>.aldervall.se` records (`rng`, `lfg`, `bro`, `shq` — explicit DNS-only A records in Cloudflare, never the `*.aldervall.se` wildcard, which points at LFG). `pfs.<site>.aldervall.se` is for the webGUI and gets split-horizon local overrides. Before 2026-12-17 BRO's `rng.aldervall.se` hit the wildcard (LFG) and only worked because RNG's keepalives made WireGuard roam to the right address.
 
+> **Dynamic DNS (since 2026-12-17):** all four WANs are DHCP. Each pfSense has exactly one enabled Cloudflare DDNS client, `<site>.aldervall.se` on WAN (DNS-only), with the zone ID as username and the same Cloudflare API token as its ACME cert, so rotate both together. Old `pfs.*`/`bron` DDNS entries are kept **disabled** so they cannot recreate the deleted public records. Before this, no endpoint name was auto-updated (entries pointed at `pfs.*`, `bron`, or RNG's disabled ANDROID interface).
+
 ## Split-Horizon DNS & Tailscale Invariants
 
 | Hostname | `rng` | `lfg` | `bro` | Why |
