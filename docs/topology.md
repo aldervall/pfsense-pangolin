@@ -42,6 +42,8 @@ flowchart LR
 
 > Note: LFG also hosts isolated VLANs (`10.10.200.0/24` Airbnb and `192.168.100.0/24` GoranLAN are restricted to internet-only via `!RFC1918_Tailscale`, plus `10.10.21.0/24` IPCAM), and BRO hosts `10.10.22.0/24`, `10.10.102.0/24`, `10.10.122.0/24` — these are not in WG AllowedIPs.
 
+> **ZCOPE_LAN `192.168.1.0/24`** (Pangolin private resource `sal-trg-prx-ZCOPE_LAN`) is reached via LFG's static route → `PANGOLIN_SUBNET_GW` (10.10.1.3, `pangolin-subnet-router` container); RNG routes it over WG to LFG; Tailscale clients get it from `pfs-lfg`, which advertises it (approved in Headscale, node 189). BRO and SHQ have no route to it. `192.168.1.0/24` is a common home-router subnet: a Tailscale client sitting on such a LAN prefers its local network.
+
 ### WireGuard Tunnel & Peer Matrix
 
 | Link | Local Tunnel & Interface | Tunnel CIDR | Peer Endpoint | Listen / Peer Port | MTU | Keepalive |
