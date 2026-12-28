@@ -88,6 +88,7 @@ check() { # name url [bearer]
   case "$code" in
     000|'') echo "FAIL  $1 unreachable ($2)"; ok=0;;
     401|403) echo "FAIL  $1 reachable but key rejected ($code)"; ok=0;;
+    404) echo "FAIL  $1 not found, check the URL ($code)"; ok=0;;
     5*) echo "FAIL  $1 server error ($code)"; ok=0;;
     *) echo "ok    $1 reachable ($code)";;
   esac
