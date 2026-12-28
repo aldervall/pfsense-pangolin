@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Check that this computer is ready: .env present, keys filled in, endpoints reachable.
 cd "$(dirname "$0")"
+umask 077 # files with keys must be private from the moment they are created
 ok=1
 if [ ! -f .env ]; then cp .env.example .env; chmod 600 .env; echo "Created .env from .env.example: fill in the keys, then run me again."; exit 1; fi
 [ "$(stat -c %a .env 2>/dev/null || stat -f %Lp .env)" = 600 ] || { chmod 600 .env; echo "fixed .env permissions to 600"; }
@@ -87,6 +88,7 @@ check() { # name url [bearer]
   case "$code" in
     000|'') echo "FAIL  $1 unreachable ($2)"; ok=0;;
     401|403) echo "FAIL  $1 reachable but key rejected ($code)"; ok=0;;
+    404) echo "FAIL  $1 not found, check the URL ($code)"; ok=0;;
     5*) echo "FAIL  $1 server error ($code)"; ok=0;;
     *) echo "ok    $1 reachable ($code)";;
   esac
