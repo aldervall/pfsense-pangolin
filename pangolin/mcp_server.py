@@ -192,14 +192,22 @@ def _enc(val: Any) -> str:
 def _audit_org(org_id: str) -> dict[str, Any]:
     """Audit sites, domains, resources, targets, hairpins, and health checks for one org."""
     oid = _enc(org_id)
-    sites = _api_request("GET", f"/org/{oid}/sites").get("data", {}).get("sites", [])
+    sites = (
+        _api_request("GET", f"/org/{oid}/sites", query={"pageSize": 200})
+        .get("data", {})
+        .get("sites", [])
+    )
     domains = _api_request("GET", f"/org/{oid}/domains").get("data", {}).get("domains", [])
     pubs = (
         _api_request("GET", f"/org/{oid}/public-resources", query={"pageSize": 200})
         .get("data", {})
         .get("resources", [])
     )
-    privs = _api_request("GET", f"/org/{oid}/private-resources").get("data", {}).get("resources", [])
+    privs = (
+        _api_request("GET", f"/org/{oid}/private-resources", query={"pageSize": 200})
+        .get("data", {})
+        .get("resources", [])
+    )
     redirs = _api_request("GET", f"/org/{oid}/redirects").get("data", {}).get("redirects", [])
 
     site_by_id = {s.get("siteId"): s for s in sites}
