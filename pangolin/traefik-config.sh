@@ -161,7 +161,8 @@ if command -v docker >/dev/null 2>&1 && docker inspect "$TRAEFIK_CONTAINER" >/de
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "Watching Traefik log for 10 s..."
   sleep 10
-  errs="$(docker logs --since "$since" "$TRAEFIK_CONTAINER" 2>&1 | grep -i -E 'level=error|"level":"error"|ERR ' | grep -i -E 'dynamic_config|yaml|router|service|middleware|tls|unmarshal|provider=file|file provider' || true)"
+  esc="$(printf '\033')"   # Traefik v3 colours its log: strip the codes, or "ERR " never matches
+  errs="$(docker logs --since "$since" "$TRAEFIK_CONTAINER" 2>&1 | sed "s/${esc}\[[0-9;]*m//g" | grep -i -E 'level=error|"level":"error"|ERR ' | grep -i -E 'dynamic_config|yaml|router|service|middleware|tls|unmarshal|provider=file|file provider' || true)"
   if [ -n "$errs" ]; then
     echo "Traefik reported errors after the change:"; echo "$errs"
     cat "$BAK" > "$CONFIG"
