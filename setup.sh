@@ -40,7 +40,7 @@ with open(out, "w") as f:
     f.write("\n")
 os.chmod(out, 0o600)
 PY
-  echo "ok    wrote .agents/plugins/pfsense/mcp_config.json"
+  [ $? = 0 ] && echo "ok    wrote .agents/plugins/pfsense/mcp_config.json" || { echo "FAIL  could not write .agents/plugins/pfsense/mcp_config.json"; ok=0; }
 fi
 mkdir -p .agents/plugins/pangolin
 python3 - <<'PY'
@@ -60,7 +60,7 @@ with open(out, "w") as f:
     f.write("\n")
 os.chmod(out, 0o600)
 PY
-echo "ok    wrote .agents/plugins/pangolin/mcp_config.json"
+[ $? = 0 ] && echo "ok    wrote .agents/plugins/pangolin/mcp_config.json" || { echo "FAIL  could not write .agents/plugins/pangolin/mcp_config.json"; ok=0; }
 if [ -n "${TRAIL_HUB_TOKEN:-}" ]; then
   mkdir -p .agents/plugins/trail-hub
   python3 - <<'PY'
@@ -80,7 +80,7 @@ with open(out, "w") as f:
     f.write("\n")
 os.chmod(out, 0o600)
 PY
-  echo "ok    wrote .agents/plugins/trail-hub/mcp_config.json"
+  [ $? = 0 ] && echo "ok    wrote .agents/plugins/trail-hub/mcp_config.json" || { echo "FAIL  could not write .agents/plugins/trail-hub/mcp_config.json"; ok=0; }
 fi
 check() { # name url [bearer]
   code=$(curl -s -m 8 -o /dev/null -w '%{http_code}' ${3:+-H "Authorization: Bearer $3"} "$2")
