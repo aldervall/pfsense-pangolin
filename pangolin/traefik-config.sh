@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 [ -n "$CMD" ] || usage
 [ -f "$CONFIG" ] || { echo "Config not found: $CONFIG (set CONFIG=... or cd to pangolin/config)" >&2; exit 1; }
 
