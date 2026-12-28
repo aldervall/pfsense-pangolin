@@ -84,7 +84,12 @@ PY
 fi
 check() { # name url [bearer]
   code=$(curl -s -m 8 -o /dev/null -w '%{http_code}' ${3:+-H "Authorization: Bearer $3"} "$2")
-  case "$code" in 000) echo "FAIL  $1 unreachable ($2)"; ok=0;; 401|403) echo "FAIL  $1 reachable but key rejected ($code)"; ok=0;; *) echo "ok    $1 reachable ($code)";; esac
+  case "$code" in
+    000|'') echo "FAIL  $1 unreachable ($2)"; ok=0;;
+    401|403) echo "FAIL  $1 reachable but key rejected ($code)"; ok=0;;
+    5*) echo "FAIL  $1 server error ($code)"; ok=0;;
+    *) echo "ok    $1 reachable ($code)";;
+  esac
 }
 check pfsense-rng "$PFSENSE_MCP_RNG_URL" "$PFSENSE_MCP_RNG_KEY"
 check pfsense-lfg "$PFSENSE_MCP_LFG_URL" "$PFSENSE_MCP_LFG_KEY"
