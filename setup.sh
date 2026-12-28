@@ -91,9 +91,9 @@ check() { # name url [bearer]
     *) echo "ok    $1 reachable ($code)";;
   esac
 }
-check pfsense-rng "$PFSENSE_MCP_RNG_URL" "$PFSENSE_MCP_RNG_KEY"
-check pfsense-lfg "$PFSENSE_MCP_LFG_URL" "$PFSENSE_MCP_LFG_KEY"
-check pfsense-bro "$PFSENSE_MCP_BRO_URL" "$PFSENSE_MCP_BRO_KEY"
+check pfsense-rng "${PFSENSE_MCP_RNG_URL:-http://10.10.0.21:3101/mcp}" "$PFSENSE_MCP_RNG_KEY"
+check pfsense-lfg "${PFSENSE_MCP_LFG_URL:-http://10.10.0.21:3102/mcp}" "$PFSENSE_MCP_LFG_KEY"
+check pfsense-bro "${PFSENSE_MCP_BRO_URL:-http://10.10.0.21:3103/mcp}" "$PFSENSE_MCP_BRO_KEY"
 check pfsense-shq "${PFSENSE_MCP_SHQ_URL:-http://10.10.0.21:3104/mcp}" "$PFSENSE_MCP_SHQ_KEY"
 check pangolin-api "$PANGOLIN_API_URL/orgs" "$PANGOLIN_API_KEY"
 command -v python3 >/dev/null && echo "ok    python3 installed" || { echo "FAIL  python3 not installed"; ok=0; }
