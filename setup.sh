@@ -98,6 +98,7 @@ check pfsense-lfg "${PFSENSE_MCP_LFG_URL:-http://10.10.0.21:3102/mcp}" "$PFSENSE
 check pfsense-bro "${PFSENSE_MCP_BRO_URL:-http://10.10.0.21:3103/mcp}" "$PFSENSE_MCP_BRO_KEY"
 check pfsense-shq "${PFSENSE_MCP_SHQ_URL:-http://10.10.0.21:3104/mcp}" "$PFSENSE_MCP_SHQ_KEY"
 check pangolin-api "$PANGOLIN_API_URL/orgs" "$PANGOLIN_API_KEY"
+check trail-hub "${TRAIL_HUB_URL:-https://trail.aldervall.se/mcp?workspace=pfsense-pangolin}" "$TRAIL_HUB_TOKEN"
 command -v python3 >/dev/null && echo "ok    python3 installed" || { echo "FAIL  python3 not installed"; ok=0; }
 if command -v claude >/dev/null || command -v agy >/dev/null; then
   echo "ok    agent CLI found ($(command -v claude >/dev/null && echo -n 'claude '; command -v agy >/dev/null && echo -n 'agy'))"
