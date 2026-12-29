@@ -154,11 +154,11 @@ fi
 
 BAK="$CONFIG.bak-$(date +%Y%m%d-%H%M%S)-$$"
 cp -p "$CONFIG" "$BAK"
+since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"   # before the write, so an immediate Traefik error is not missed
 cat "$TMP" > "$CONFIG"   # keep the same inode so Traefik's file watcher (and bind mounts) see it
 echo "Written. Backup: $BAK"
 
 if command -v docker >/dev/null 2>&1 && docker inspect "$TRAEFIK_CONTAINER" >/dev/null 2>&1; then
-  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "Watching Traefik log for 10 s..."
   sleep 10
   esc="$(printf '\033')"   # Traefik v3 colours its log: strip the codes, or "ERR " never matches
