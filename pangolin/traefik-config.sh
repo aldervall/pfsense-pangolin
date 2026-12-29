@@ -60,8 +60,12 @@ remove_paths() { # $1 = space separated dotted paths, $2 = 1 to also drop old co
       }
       if (deleting) {
         if (blank) next
-        if (indent(line) > delind) next
+        comment = (line ~ /^[ ]*#/)
+        if (indent(line) > delind) { if (!comment) held = ""; next }
+        # A comment further left may still be inside the block: hold it until the next real line.
+        if (comment) { held = held line "\n"; next }
         deleting = 0
+        printf "%s", held; held = ""
       }
       if (!blank && line !~ /^[ ]*#/ && match(line, /^ *[A-Za-z0-9_.-]+:/)) {
         ind = indent(line)
@@ -74,7 +78,8 @@ remove_paths() { # $1 = space separated dotted paths, $2 = 1 to also drop old co
       if (blank) { if (lastblank) next; lastblank = 1; print ""; next }
       lastblank = 0
       print line
-    }' "$CONFIG"
+    }
+    END { printf "%s", held }' "$CONFIG"
 }
 
 # Remove the given section keys if they were left with no children (e.g. "routers:" after
