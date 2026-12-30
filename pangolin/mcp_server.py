@@ -346,8 +346,15 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_sites",
-        "description": "List all sites (Newt/WireGuard connectors) in an organization.",
-        "inputSchema": _obj_schema({"orgId": {"type": "string", "description": "Organization ID"}}, ["orgId"]),
+        "description": "List sites (Newt/WireGuard connectors) in an organization. Paginated: use page and pageSize to reach every site.",
+        "inputSchema": _obj_schema(
+            {
+                "orgId": {"type": "string", "description": "Organization ID"},
+                "page": {"type": "integer", "description": "Page number (1-based)"},
+                "pageSize": {"type": "integer", "description": "Items per page"},
+            },
+            ["orgId"],
+        ),
     },
     {
         "name": "get_site",
@@ -392,8 +399,15 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_private_resources",
-        "description": "List private (zero-trust tunnel) resources in an organization.",
-        "inputSchema": _obj_schema({"orgId": {"type": "string", "description": "Organization ID"}}, ["orgId"]),
+        "description": "List private (zero-trust tunnel) resources in an organization. Paginated: use page and pageSize to reach every resource.",
+        "inputSchema": _obj_schema(
+            {
+                "orgId": {"type": "string", "description": "Organization ID"},
+                "page": {"type": "integer", "description": "Page number (1-based)"},
+                "pageSize": {"type": "integer", "description": "Items per page"},
+            },
+            ["orgId"],
+        ),
     },
     {
         "name": "list_redirects",
@@ -612,7 +626,8 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "get_org":
         return _api_request("GET", f"/org/{_enc(args['orgId'])}")
     if name == "list_sites":
-        return _api_request("GET", f"/org/{_enc(args['orgId'])}/sites")
+        q = {k: args.get(k) for k in ("page", "pageSize")}
+        return _api_request("GET", f"/org/{_enc(args['orgId'])}/sites", query=q)
     if name == "get_site":
         return _api_request("GET", f"/site/{_enc(args['siteId'])}")
     if name == "list_domains":
@@ -627,7 +642,8 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "list_resource_rules":
         return _api_request("GET", f"/public-resource/{_enc(args['resourceId'])}/rules")
     if name == "list_private_resources":
-        return _api_request("GET", f"/org/{_enc(args['orgId'])}/private-resources")
+        q = {k: args.get(k) for k in ("page", "pageSize")}
+        return _api_request("GET", f"/org/{_enc(args['orgId'])}/private-resources", query=q)
     if name == "list_redirects":
         return _api_request("GET", f"/org/{_enc(args['orgId'])}/redirects")
     if name == "list_clients":
