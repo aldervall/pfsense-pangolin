@@ -206,7 +206,7 @@ def _audit_org(org_id: str) -> dict[str, Any]:
     privs = (
         _api_request("GET", f"/org/{oid}/private-resources", query={"pageSize": 200})
         .get("data", {})
-        .get("resources", [])
+        .get("siteResources", [])
     )
     redirs = _api_request("GET", f"/org/{oid}/redirects").get("data", {}).get("redirects", [])
 
