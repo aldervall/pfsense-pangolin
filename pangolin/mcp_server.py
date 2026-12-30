@@ -19,6 +19,16 @@ from typing import Any
 
 SERVER_INFO = {"name": "pangolin-api", "version": "1.0.0"}
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
+# Modern revisions carry the version in each request's _meta; legacy ones use initialize.
+MODERN_PROTOCOL_VERSIONS = ("2026-07-28",)
+LEGACY_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+SUPPORTED_PROTOCOL_VERSIONS = MODERN_PROTOCOL_VERSIONS + LEGACY_PROTOCOL_VERSIONS
+META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
+META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
+UNSUPPORTED_PROTOCOL_VERSION = -32022
+CAPABILITIES = {"tools": {"listChanged": False}}
+# The tool list is static and identical for every caller.
+CACHE_HINTS = {"ttlMs": 3600000, "cacheScope": "public"}
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 LOG_TYPES = ["request", "action", "access", "connection", "dns", "ssh", "analytics"]
@@ -712,6 +722,12 @@ def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
+def _write_result(req_id: Any, result: dict[str, Any], modern: bool) -> None:
+    if modern:
+        result = {"resultType": "complete", **result, "_meta": {META_SERVER_INFO: SERVER_INFO}}
+    _write_msg({"jsonrpc": "2.0", "id": req_id, "result": result})
+
+
 def main() -> int:
     for raw in sys.stdin:
         line = raw.strip()
@@ -736,19 +752,45 @@ def main() -> int:
         if req_id is None:
             continue
 
+        meta = params.get("_meta") if isinstance(params, dict) else None
+        version = meta.get(META_PROTOCOL_VERSION) if isinstance(meta, dict) else None
+        if version is not None and version not in SUPPORTED_PROTOCOL_VERSIONS:
+            error = _error_response(
+                req_id, UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version"
+            )
+            error["error"]["data"] = {
+                "supported": list(SUPPORTED_PROTOCOL_VERSIONS),
+                "requested": version,
+            }
+            _write_msg(error)
+            continue
+        modern = version in MODERN_PROTOCOL_VERSIONS
+
         try:
             if method == "initialize":
                 proto = params.get("protocolVersion") if isinstance(params, dict) else None
                 result = {
-                    "protocolVersion": proto or DEFAULT_PROTOCOL_VERSION,
-                    "capabilities": {"tools": {"listChanged": False}},
+                    "protocolVersion": (
+                        proto if proto in LEGACY_PROTOCOL_VERSIONS else DEFAULT_PROTOCOL_VERSION
+                    ),
+                    "capabilities": CAPABILITIES,
                     "serverInfo": SERVER_INFO,
                 }
                 _write_msg({"jsonrpc": "2.0", "id": req_id, "result": result})
+            elif method == "server/discover":
+                result = {
+                    "supportedVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
+                    "capabilities": CAPABILITIES,
+                    **CACHE_HINTS,
+                }
+                _write_result(req_id, result, modern=True)
             elif method == "ping":
-                _write_msg({"jsonrpc": "2.0", "id": req_id, "result": {}})
+                _write_result(req_id, {}, modern)
             elif method == "tools/list":
-                _write_msg({"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}})
+                result = {"tools": TOOLS}
+                if modern:
+                    result.update(CACHE_HINTS)
+                _write_result(req_id, result, modern)
             elif method == "tools/call":
                 tool_name = params.get("name")
                 tool_args = params.get("arguments") or {}
@@ -758,28 +800,18 @@ def main() -> int:
                 try:
                     data = _dispatch_tool(tool_name, tool_args)
                     text = json.dumps(data, indent=2, ensure_ascii=False)
-                    _write_msg(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "result": {
-                                "content": [{"type": "text", "text": text}],
-                                "isError": False,
-                            },
-                        }
+                    _write_result(
+                        req_id,
+                        {"content": [{"type": "text", "text": text}], "isError": False},
+                        modern,
                     )
                 except KeyError as exc:
                     _write_msg(_error_response(req_id, -32602, str(exc)))
                 except Exception as exc:
-                    _write_msg(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "result": {
-                                "content": [{"type": "text", "text": str(exc)}],
-                                "isError": True,
-                            },
-                        }
+                    _write_result(
+                        req_id,
+                        {"content": [{"type": "text", "text": str(exc)}], "isError": True},
+                        modern,
                     )
             else:
                 _write_msg(_error_response(req_id, -32601, f"Method not found: {method}"))
