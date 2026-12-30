@@ -59,9 +59,11 @@ remove_paths() { # $1 = space separated dotted paths, $2 = 1 to also drop old co
         if (line ~ /^[ ]*# --- Integration API \(subdomain\) ---[ ]*$/) next
       }
       if (deleting) {
-        if (blank) next
-        if (indent(line) > delind) next
-        deleting = 0
+        # Only a real key ends the block; an outdented comment is kept, with the blank lines after it.
+        if (blank && !kept) next
+        if (!blank && indent(line) > delind) next
+        if (line ~ /^[ ]*#/) kept = 1
+        else if (!blank) deleting = 0
       }
       if (!blank && line !~ /^[ ]*#/ && match(line, /^ *[A-Za-z0-9_.-]+:/)) {
         ind = indent(line)
@@ -69,7 +71,7 @@ remove_paths() { # $1 = space separated dotted paths, $2 = 1 to also drop old co
         while (depth > 0 && stackind[depth] >= ind) depth--
         path = (depth > 0 ? stackpath[depth] "." : "") key
         depth++; stackind[depth] = ind; stackpath[depth] = path
-        if (path in del) { deleting = 1; delind = ind; depth--; next }
+        if (path in del) { deleting = 1; kept = 0; delind = ind; depth--; next }
       }
       if (blank) { if (lastblank) next; lastblank = 1; print ""; next }
       lastblank = 0
