@@ -46,18 +46,16 @@ trap 'rm -f "$TMP" "$TMP2"' EXIT
 # Remove whole YAML mapping blocks by dotted path (2-space style indentation, as Pangolin uses).
 # Also drops the old commented int-api-router block and the misleading
 # "# --- Integration API (subdomain) ---" comment that sat above stepca-router.
-remove_paths() { # $1 = space separated dotted paths, $2 = 1 to also drop old comment blocks
-  awk -v paths="$1" -v dropcomments="$2" '
+remove_paths() { # $1 = space separated dotted paths
+  awk -v paths="$1" '
     function indent(s) { match(s, /^ */); return RLENGTH }
     BEGIN { n = split(paths, p, " "); for (i = 1; i <= n; i++) del[p[i]] = 1; deleting = 0; depth = 0; lastblank = 0 }
     {
       line = $0
       blank = (line ~ /^[ \t]*$/)
-      if (dropcomments == "1") {
-        if (incomm) { if (line ~ /^#/) next; incomm = 0 }
-        if (line ~ /^#[ ]+int-api-router:/) { incomm = 1; next }
-        if (line ~ /^[ ]*# --- Integration API \(subdomain\) ---[ ]*$/) next
-      }
+      if (incomm) { if (line ~ /^#/) next; incomm = 0 }
+      if (line ~ /^#[ ]+int-api-router:/) { incomm = 1; next }
+      if (line ~ /^[ ]*# --- Integration API \(subdomain\) ---[ ]*$/) next
       if (deleting) {
         if (blank) next
         comment = (line ~ /^[ ]*#/)
@@ -135,11 +133,11 @@ case "$CMD" in
     if grep -q '^    int-api-router:' "$CONFIG"; then echo "int-api-router already exists, nothing to do."; exit 0; fi
     grep -q '^    integration-service:' "$CONFIG" || { echo "integration-service (pangolin:3003) not found under http.services" >&2; exit 1; }
     grep -q '^    lan-only:' "$CONFIG" || { echo "lan-only middleware not found under http.middlewares" >&2; exit 1; }
-    remove_paths "" 1 > "$TMP2"
+    remove_paths "" > "$TMP2"
     add_api_router "$TMP2" > "$TMP" || { echo "could not find http.routers section" >&2; exit 1; }
     ;;
   remove-stepca)
-    remove_paths "http.serversTransports.stepca-transport http.routers.stepca-router http.routers.pfsense-rng-acme http.routers.pfsense-rng http.routers.pfsense-lfg http.services.stepca-service http.services.pfsense-rng-acme-svc http.services.pfsense-rng-svc http.services.pfsense-lfg-svc tcp.routers.stepca-passthrough tcp.services.stepca-tcp tls.options.stepca-mtls" 1 > "$TMP2"
+    remove_paths "http.serversTransports.stepca-transport http.routers.stepca-router http.routers.pfsense-rng-acme http.routers.pfsense-rng http.routers.pfsense-lfg http.services.stepca-service http.services.pfsense-rng-acme-svc http.services.pfsense-rng-svc http.services.pfsense-lfg-svc tcp.routers.stepca-passthrough tcp.services.stepca-tcp tls.options.stepca-mtls" > "$TMP2"
     PRUNE="http.serversTransports tcp.routers tcp.services tcp tls.options tls"
     prune_empty "$TMP2" "$PRUNE" > "$TMP"; prune_empty "$TMP" "$PRUNE" > "$TMP2"; cp "$TMP2" "$TMP"
     if grep -n -i 'stepca' "$TMP" >/dev/null; then echo "warning: 'stepca' still mentioned at:"; grep -n -i 'stepca' "$TMP"; fi
