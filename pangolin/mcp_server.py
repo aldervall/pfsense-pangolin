@@ -244,14 +244,14 @@ def _audit_org(org_id: str) -> dict[str, Any]:
         if enabled and mode != "inference" and len(enabled_targs) == 0:
             zero_target_enabled.append({"resourceId": rid, "host": host, "mode": mode})
 
-        seen_keys: dict[tuple[Any, Any, Any, Any], int] = {}
+        seen_keys: dict[tuple[Any, Any, Any, Any, Any], int] = {}
         for t in targs:
             tid = t.get("targetId")
             sid = t.get("siteId")
             ip = str(t.get("ip") or "")
             port = t.get("port")
             method = t.get("method")
-            key = (ip, port, method, t.get("path"))
+            key = (sid, ip, port, method, t.get("path"))
             if key in seen_keys:
                 duplicate_targets.append(
                     {"resourceId": rid, "host": host, "targetId": tid, "duplicateOf": seen_keys[key], "ip": ip, "port": port}
