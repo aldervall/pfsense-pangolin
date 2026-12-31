@@ -18,7 +18,18 @@ from pathlib import Path
 from typing import Any
 
 SERVER_INFO = {"name": "pangolin-api", "version": "1.0.0"}
-DEFAULT_PROTOCOL_VERSION = "2025-03-26"
+# Newest first. Handshake versions use initialize; modern ones declare the version in _meta.
+MODERN_PROTOCOL_VERSIONS = ["2026-07-28"]
+HANDSHAKE_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+SUPPORTED_PROTOCOL_VERSIONS = MODERN_PROTOCOL_VERSIONS + HANDSHAKE_PROTOCOL_VERSIONS
+PROTOCOL_VERSION_META = "io.modelcontextprotocol/protocolVersion"
+CAPABILITIES = {"tools": {"listChanged": False}}
+# Extra result fields for modern requests; the tool list is static, so it can be cached.
+MODERN_RESULT = {
+    "resultType": "complete",
+    "_meta": {"io.modelcontextprotocol/serverInfo": SERVER_INFO},
+}
+CACHE_HINTS = {"ttlMs": 3600000, "cacheScope": "public"}
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 LOG_TYPES = ["request", "action", "access", "connection", "dns", "ssh", "analytics"]
@@ -708,8 +719,11 @@ def _write_msg(msg: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
-def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+def _error_response(req_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return {"jsonrpc": "2.0", "id": req_id, "error": error}
 
 
 def main() -> int:
@@ -739,16 +753,46 @@ def main() -> int:
         try:
             if method == "initialize":
                 proto = params.get("protocolVersion") if isinstance(params, dict) else None
+                if proto not in HANDSHAKE_PROTOCOL_VERSIONS:
+                    proto = HANDSHAKE_PROTOCOL_VERSIONS[0]
                 result = {
-                    "protocolVersion": proto or DEFAULT_PROTOCOL_VERSION,
-                    "capabilities": {"tools": {"listChanged": False}},
+                    "protocolVersion": proto,
+                    "capabilities": CAPABILITIES,
                     "serverInfo": SERVER_INFO,
                 }
                 _write_msg({"jsonrpc": "2.0", "id": req_id, "result": result})
-            elif method == "ping":
+                continue
+
+            meta = params.get("_meta") if isinstance(params, dict) else None
+            version = meta.get(PROTOCOL_VERSION_META) if isinstance(meta, dict) else None
+            if version is not None and version not in SUPPORTED_PROTOCOL_VERSIONS:
+                _write_msg(
+                    _error_response(
+                        req_id,
+                        -32022,
+                        "Unsupported protocol version",
+                        {"supported": SUPPORTED_PROTOCOL_VERSIONS, "requested": version},
+                    )
+                )
+                continue
+            modern = version in MODERN_PROTOCOL_VERSIONS
+            extra = MODERN_RESULT if modern else {}
+
+            if method == "server/discover":
+                result = {
+                    "supportedVersions": SUPPORTED_PROTOCOL_VERSIONS,
+                    "capabilities": CAPABILITIES,
+                    **MODERN_RESULT,
+                    **CACHE_HINTS,
+                }
+                _write_msg({"jsonrpc": "2.0", "id": req_id, "result": result})
+            elif method == "ping" and not modern:
                 _write_msg({"jsonrpc": "2.0", "id": req_id, "result": {}})
             elif method == "tools/list":
-                _write_msg({"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}})
+                result = {"tools": TOOLS, **extra}
+                if modern:
+                    result.update(CACHE_HINTS)
+                _write_msg({"jsonrpc": "2.0", "id": req_id, "result": result})
             elif method == "tools/call":
                 tool_name = params.get("name")
                 tool_args = params.get("arguments") or {}
@@ -765,6 +809,7 @@ def main() -> int:
                             "result": {
                                 "content": [{"type": "text", "text": text}],
                                 "isError": False,
+                                **extra,
                             },
                         }
                     )
@@ -778,6 +823,7 @@ def main() -> int:
                             "result": {
                                 "content": [{"type": "text", "text": str(exc)}],
                                 "isError": True,
+                                **extra,
                             },
                         }
                     )
